@@ -10,3 +10,6 @@ client_secret*.json
 *.p12
 # project-agent context (local-only, contains private orchestration details)
 .claude/
+
+# private agent instructions (Claude Code + Antigravity), never published
+/AGENTS.md
