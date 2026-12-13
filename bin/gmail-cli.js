@@ -17,7 +17,7 @@ import {
   groupOf, GROUPS, MAX_ACCOUNTS, parseAccounts, serializeAccounts,
 } from '../lib/accounts.js';
 import {
-  validateComposeArgs, normalizeComposeArgs, checkComposeFields, multiAccountSchema, unifyBodyField,
+  validateComposeArgs, normalizeComposeArgs, checkComposeFields, multiAccountSchema,
 } from '../lib/compose-checks.js';
 import { TOOLS } from '../lib/tools.js';
 import { offText } from '../lib/server.js';
@@ -521,8 +521,7 @@ async function main() {
     const account = findAccount(cfg, f.account);
     if (!account) throw new Error(`Unknown account "${f.account}". Choose one of: ${labels}.`);
     const ctx = accountContext(CONFIG_DIR, cfg, account);
-    const composeTool = COMPOSE_COMMANDS.has(cmd) && json ? toolForCommand(cmd) : null;
-    if (composeTool) json = unifyBodyField(composeTool, normalizeComposeArgs(json));
+    if (COMPOSE_COMMANDS.has(cmd) && json) json = normalizeComposeArgs(json);
     await runWithAccount(ctx, async () => {
       enforcePermission({ cmd, account, json, ctx });
       await run(ctx);

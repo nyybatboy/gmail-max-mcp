@@ -73,7 +73,7 @@ test('validateComposeArgs is quiet for a plain message', () => {
 
 // Regression: create_draft called with `body` instead of `text` used to return
 // success and leave an empty draft. The body is now `text` on every compose
-// tool, and `body` is accepted as an alias for it.
+// tool, and any other name for it is refused.
 const PARENT = {
   m1: {
     id: 'm1', threadId: 't1',
@@ -101,30 +101,27 @@ test('every compose tool advertises the body as "text"', async (t) => {
   }
 });
 
-test('the body arrives whether it is passed as "text" or "body", on every compose tool', async (t) => {
+test('the body arrives in "text" on every compose tool', async (t) => {
   const h = await startMulti({ accounts: ALL_ON, mailboxes: mailboxes() });
   t.after(h.close);
-  const { text, ...noText } = BASE;
-  for (const field of ['text', 'body']) {
-    const d = await h.call('create_draft', { account: 'personal', ...noText, [field]: `Draft via ${field}.` });
-    assert.equal(d.isError, false, JSON.stringify(d.body));
-    assert.match(draftRaw(h), new RegExp(`Draft via ${field}\\.`));
-    const r = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', [field]: `Reply via ${field}.` });
-    assert.equal(r.isError, false, JSON.stringify(r.body));
-    assert.match(draftRaw(h), new RegExp(`Reply via ${field}\\.`));
-  }
+  const d = await h.call('create_draft', { account: 'personal', ...BASE });
+  assert.equal(d.isError, false, JSON.stringify(d.body));
+  assert.match(draftRaw(h), /See you at noon\./);
+  const r = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', text: 'Sounds good.' });
+  assert.equal(r.isError, false, JSON.stringify(r.body));
+  assert.match(draftRaw(h), /Sounds good\./);
 });
 
-test('"text" and "body" together, or another body-like name, are refused; nothing is created', async (t) => {
+test('a body under any other name is refused, naming "text"; nothing is created', async (t) => {
   const h = await startMulti({ accounts: ALL_ON, mailboxes: mailboxes() });
   t.after(h.close);
   const { text, ...noText } = BASE;
-  const both = await h.call('create_draft', { account: 'personal', ...noText, text: 'a', body: 'b' });
-  assert.match(both.body.error, /^Refused: create_draft was given both "text" and "body"/);
+  const d = await h.call('create_draft', { account: 'personal', ...noText, body: text });
+  assert.match(d.body.error, /^Refused: create_draft has no "body" argument; the message body goes in "text"/);
   const u = await h.call('update_draft', { account: 'personal', id: 'd1', ...noText, message: text });
   assert.match(u.body.error, /^Refused: update_draft has no "message" argument; the message body goes in "text"/);
-  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', content: 'Sounds good.' });
-  assert.match(reply.body.error, /goes in "text"/);
+  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', body: 'Sounds good.' });
+  assert.match(reply.body.error, /^Refused: create_reply_draft has no "body" argument; the message body goes in "text"/);
   assert.equal(h.fake.calls.filter((c) => /^drafts\.|messages\.send/.test(c.method)).length, 0);
 });
 
