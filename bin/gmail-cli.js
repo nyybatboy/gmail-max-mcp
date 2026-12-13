@@ -16,7 +16,8 @@ import {
   addAccount, removeAccount, setPermission, turnOffAllSends, resolvePermission, permissionSummary, accountContext,
   groupOf, GROUPS, MAX_ACCOUNTS, parseAccounts, serializeAccounts,
 } from '../lib/accounts.js';
-import { validateComposeArgs, normalizeComposeArgs } from '../lib/compose-checks.js';
+import { validateComposeArgs, normalizeComposeArgs, checkComposeFields } from '../lib/compose-checks.js';
+import { TOOLS } from '../lib/tools.js';
 import { offText } from '../lib/server.js';
 
 const PROFILE_CACHE = path.join(CONFIG_DIR, 'profile.json');
@@ -357,7 +358,10 @@ function enforcePermission({ cmd, account, json, ctx }) {
   if (resolvePermission(account, tool) !== 'on') {
     throw new CliRefusal({ account: account.label, refused: true, reason: offText(tool, account.label) });
   }
-  if (COMPOSE_COMMANDS.has(cmd)) validateComposeArgs(json || {}, ctx.protectedRoots);
+  if (COMPOSE_COMMANDS.has(cmd)) {
+    checkComposeFields(tool, json || {}, Object.keys(TOOLS[tool]?.inputSchema?.properties || {}));
+    validateComposeArgs(json || {}, ctx.protectedRoots);
+  }
 }
 
 function requireLabel(label, what) {

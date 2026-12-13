@@ -70,3 +70,52 @@ test('wrapped base64 is cleaned up and sent, not refused', async (t) => {
 test('validateComposeArgs is quiet for a plain message', () => {
   assert.doesNotThrow(() => validateComposeArgs(BASE, null));
 });
+
+// Regression: create_draft called with `body` instead of `text` used to return
+// success and leave an empty draft.
+test('a body under the wrong argument name is refused, naming the right one; nothing is created', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON });
+  t.after(h.close);
+  const { text, ...noText } = BASE;
+  const r = await h.call('create_draft', { account: 'personal', ...noText, body: text });
+  assert.equal(r.isError, true);
+  assert.match(r.body.error, /^Refused: create_draft has no "body" argument; the message body goes in "text"/);
+  const u = await h.call('update_draft', { account: 'personal', id: 'd1', ...noText, message: text });
+  assert.match(u.body.error, /goes in "text"/);
+  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', text: 'Sounds good.' });
+  assert.match(reply.body.error, /^Refused: create_reply_draft has no "text" argument; the message body goes in "body"/);
+  assert.equal(h.fake.calls.filter((c) => /^drafts\.|messages\.send/.test(c.method)).length, 0);
+});
+
+test('a compose call with no body field at all is refused', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON });
+  t.after(h.close);
+  const { text, ...noText } = BASE;
+  for (const name of ['create_draft', 'send_message']) {
+    const r = await h.call(name, { account: 'personal', ...noText });
+    assert.match(r.body.error, /^Refused: \w+ was given no body\. Put the message in "text"/, name);
+  }
+  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1' });
+  assert.match(reply.body.error, /no body\. Put the message in "body"/);
+  assert.equal(h.fake.calls.filter((c) => /^drafts\.|messages\.send/.test(c.method)).length, 0);
+});
+
+test('an empty body on purpose, html only, or attachments only still goes through', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON });
+  t.after(h.close);
+  const { text, ...noText } = BASE;
+  for (const extra of [{ text: '' }, { html: '<p>Hi</p>' }, { attachments: [{ filename: 'a.txt', mimeType: 'text/plain', contentBase64: 'AA==' }] }]) {
+    const r = await h.call('create_draft', { account: 'personal', ...noText, ...extra });
+    assert.equal(r.isError, false, `${JSON.stringify(extra)} -> ${JSON.stringify(r.body)}`);
+  }
+});
+
+test('any other unknown argument is refused with the list of real ones', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON });
+  t.after(h.close);
+  const r = await h.call('send_message', { account: 'personal', ...BASE, ccList: ['x@example.net'] });
+  assert.match(r.body.error, /^Refused: send_message does not take "ccList"; it would be ignored\. Arguments it takes: .*\bcc\b/);
+  const sd = await h.call('send_draft', { account: 'personal', id: 'd1', draftId: 'd1' });
+  assert.match(sd.body.error, /^Refused: send_draft does not take "draftId"/);
+  assert.equal(h.fake.calls.filter((c) => c.method === 'messages.send' || c.method === 'drafts.send').length, 0);
+});
