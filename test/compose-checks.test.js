@@ -72,18 +72,59 @@ test('validateComposeArgs is quiet for a plain message', () => {
 });
 
 // Regression: create_draft called with `body` instead of `text` used to return
-// success and leave an empty draft.
-test('a body under the wrong argument name is refused, naming the right one; nothing is created', async (t) => {
+// success and leave an empty draft. The body is now `text` on every compose
+// tool, and `body` is accepted as an alias for it.
+const PARENT = {
+  m1: {
+    id: 'm1', threadId: 't1',
+    payload: {
+      mimeType: 'text/plain',
+      headers: [
+        { name: 'From', value: 'friend@example.net' }, { name: 'To', value: 'owner@example.com' },
+        { name: 'Subject', value: 'Lunch' }, { name: 'Message-ID', value: '<p1@example.net>' },
+      ],
+      body: { data: Buffer.from('Noon?').toString('base64url') },
+    },
+  },
+};
+const mailboxes = () => ({ personal: { email: 'owner@example.com', displayName: 'Owner', messages: { ...PARENT } }, work: { email: 'owner@example.org' } });
+const draftRaw = (h) => b64urlDecode(h.fake.calls.filter((c) => c.method === 'drafts.create').at(-1).params.requestBody.message.raw);
+
+test('every compose tool advertises the body as "text"', async (t) => {
   const h = await startMulti({ accounts: ALL_ON });
   t.after(h.close);
+  const { tools } = await h.client.listTools();
+  for (const name of ['send_message', 'create_draft', 'update_draft', 'create_reply_draft']) {
+    const props = tools.find((x) => x.name === name).inputSchema.properties;
+    assert.ok(props.text, `${name} has text`);
+    assert.equal(props.body, undefined, `${name} has no body`);
+  }
+});
+
+test('the body arrives whether it is passed as "text" or "body", on every compose tool', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON, mailboxes: mailboxes() });
+  t.after(h.close);
   const { text, ...noText } = BASE;
-  const r = await h.call('create_draft', { account: 'personal', ...noText, body: text });
-  assert.equal(r.isError, true);
-  assert.match(r.body.error, /^Refused: create_draft has no "body" argument; the message body goes in "text"/);
+  for (const field of ['text', 'body']) {
+    const d = await h.call('create_draft', { account: 'personal', ...noText, [field]: `Draft via ${field}.` });
+    assert.equal(d.isError, false, JSON.stringify(d.body));
+    assert.match(draftRaw(h), new RegExp(`Draft via ${field}\\.`));
+    const r = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', [field]: `Reply via ${field}.` });
+    assert.equal(r.isError, false, JSON.stringify(r.body));
+    assert.match(draftRaw(h), new RegExp(`Reply via ${field}\\.`));
+  }
+});
+
+test('"text" and "body" together, or another body-like name, are refused; nothing is created', async (t) => {
+  const h = await startMulti({ accounts: ALL_ON, mailboxes: mailboxes() });
+  t.after(h.close);
+  const { text, ...noText } = BASE;
+  const both = await h.call('create_draft', { account: 'personal', ...noText, text: 'a', body: 'b' });
+  assert.match(both.body.error, /^Refused: create_draft was given both "text" and "body"/);
   const u = await h.call('update_draft', { account: 'personal', id: 'd1', ...noText, message: text });
-  assert.match(u.body.error, /goes in "text"/);
-  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', text: 'Sounds good.' });
-  assert.match(reply.body.error, /^Refused: create_reply_draft has no "text" argument; the message body goes in "body"/);
+  assert.match(u.body.error, /^Refused: update_draft has no "message" argument; the message body goes in "text"/);
+  const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1', content: 'Sounds good.' });
+  assert.match(reply.body.error, /goes in "text"/);
   assert.equal(h.fake.calls.filter((c) => /^drafts\.|messages\.send/.test(c.method)).length, 0);
 });
 
@@ -96,7 +137,7 @@ test('a compose call with no body field at all is refused', async (t) => {
     assert.match(r.body.error, /^Refused: \w+ was given no body\. Put the message in "text"/, name);
   }
   const reply = await h.call('create_reply_draft', { account: 'personal', toMessageId: 'm1' });
-  assert.match(reply.body.error, /no body\. Put the message in "body"/);
+  assert.match(reply.body.error, /no body\. Put the message in "text"/);
   assert.equal(h.fake.calls.filter((c) => /^drafts\.|messages\.send/.test(c.method)).length, 0);
 });
 

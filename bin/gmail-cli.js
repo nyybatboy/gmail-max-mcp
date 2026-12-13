@@ -16,7 +16,9 @@ import {
   addAccount, removeAccount, setPermission, turnOffAllSends, resolvePermission, permissionSummary, accountContext,
   groupOf, GROUPS, MAX_ACCOUNTS, parseAccounts, serializeAccounts,
 } from '../lib/accounts.js';
-import { validateComposeArgs, normalizeComposeArgs, checkComposeFields } from '../lib/compose-checks.js';
+import {
+  validateComposeArgs, normalizeComposeArgs, checkComposeFields, multiAccountSchema, unifyBodyField,
+} from '../lib/compose-checks.js';
 import { TOOLS } from '../lib/tools.js';
 import { offText } from '../lib/server.js';
 
@@ -57,7 +59,7 @@ Drafts:
   list-drafts      --max <n> --q <query>
   get-draft        --id <id>
   create-draft     --json '{"to":"...","subject":"...","text":"...","attachments":[...]}'
-  reply-draft      --json '{"toMessageId":"...","body":"...","attachments":[...],"replyAll":true}'
+  reply-draft      --json '{"toMessageId":"...","text":"...","attachments":[...],"replyAll":true}'
   update-draft     --json '{"id":"...","to":"...","subject":"...","text":"..."}'
   send-draft       --id <id>
   delete-draft     --id <id>
@@ -359,7 +361,7 @@ function enforcePermission({ cmd, account, json, ctx }) {
     throw new CliRefusal({ account: account.label, refused: true, reason: offText(tool, account.label) });
   }
   if (COMPOSE_COMMANDS.has(cmd)) {
-    checkComposeFields(tool, json || {}, Object.keys(TOOLS[tool]?.inputSchema?.properties || {}));
+    checkComposeFields(tool, json || {}, Object.keys(multiAccountSchema(tool, TOOLS[tool]?.inputSchema || {}).properties || {}));
     validateComposeArgs(json || {}, ctx.protectedRoots);
   }
 }
@@ -519,7 +521,8 @@ async function main() {
     const account = findAccount(cfg, f.account);
     if (!account) throw new Error(`Unknown account "${f.account}". Choose one of: ${labels}.`);
     const ctx = accountContext(CONFIG_DIR, cfg, account);
-    if (COMPOSE_COMMANDS.has(cmd) && json) json = normalizeComposeArgs(json);
+    const composeTool = COMPOSE_COMMANDS.has(cmd) && json ? toolForCommand(cmd) : null;
+    if (composeTool) json = unifyBodyField(composeTool, normalizeComposeArgs(json));
     await runWithAccount(ctx, async () => {
       enforcePermission({ cmd, account, json, ctx });
       await run(ctx);
