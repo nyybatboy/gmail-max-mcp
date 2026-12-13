@@ -7,8 +7,9 @@
 // Lives outside test/ because `node --test` runs every .js file under test/.
 // Used by test/legacy-snapshot.test.js. Run directly to regenerate the fixture:
 //   node testkit/legacy-probe.js > test/fixtures/legacy-snapshot.json
-// Only ever regenerate from the pre-multi-account code: the fixture IS the
-// definition of legacy (no accounts file) behaviour.
+// The fixture IS the definition of legacy (no accounts file) behaviour: regenerate
+// only for a deliberate change to it, and check the diff holds nothing else.
+// Deliberate changes so far: v0.7.2 renamed create_reply_draft's body to `text`.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

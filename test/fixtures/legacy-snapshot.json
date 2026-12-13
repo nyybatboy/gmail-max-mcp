@@ -869,13 +869,13 @@
               "type": "boolean",
               "description": "If true, Cc all original recipients"
             },
-            "body": {
+            "text": {
               "type": "string",
               "description": "Plaintext reply body, written plainly (one line per paragraph, blank line between). Auto-rendered to a Gmail-style HTML reply with a plain-text fallback; you do not need to write HTML."
             },
             "html": {
               "type": "string",
-              "description": "Optional explicit HTML body; overrides the automatic rendering of `body`."
+              "description": "Optional explicit HTML body; overrides the automatic rendering of `text`."
             },
             "plaintextOnly": {
               "type": "boolean",

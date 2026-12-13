@@ -16,9 +16,7 @@ import {
   addAccount, removeAccount, setPermission, turnOffAllSends, resolvePermission, permissionSummary, accountContext,
   groupOf, GROUPS, MAX_ACCOUNTS, parseAccounts, serializeAccounts,
 } from '../lib/accounts.js';
-import {
-  validateComposeArgs, normalizeComposeArgs, checkComposeFields, multiAccountSchema,
-} from '../lib/compose-checks.js';
+import { validateComposeArgs, normalizeComposeArgs, checkComposeFields } from '../lib/compose-checks.js';
 import { TOOLS } from '../lib/tools.js';
 import { offText } from '../lib/server.js';
 
@@ -361,7 +359,7 @@ function enforcePermission({ cmd, account, json, ctx }) {
     throw new CliRefusal({ account: account.label, refused: true, reason: offText(tool, account.label) });
   }
   if (COMPOSE_COMMANDS.has(cmd)) {
-    checkComposeFields(tool, json || {}, Object.keys(multiAccountSchema(tool, TOOLS[tool]?.inputSchema || {}).properties || {}));
+    checkComposeFields(tool, json || {}, Object.keys(TOOLS[tool]?.inputSchema?.properties || {}));
     validateComposeArgs(json || {}, ctx.protectedRoots);
   }
 }
